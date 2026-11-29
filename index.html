@@ -12,11 +12,17 @@
 <body data-view="editor" data-tab="form">
 
 <header class="topbar">
-  <div class="brand"><span class="logo">🧾</span><div><b>Bill Maker</b><small>Pole invoice &amp; transport (TC)</small></div></div>
-  <nav class="tabs" role="tablist">
-    <button type="button" class="tab on" data-view-btn="editor">✏️ <span>New / Edit</span></button>
-    <button type="button" class="tab" data-view-btn="bills">📂 <span>Saved bills</span> <em id="billsCount">0</em></button>
-  </nav>
+  <div class="brand">
+    <span class="logo">🧾</span>
+    <div><b>Bill Maker</b><small>Pole invoice &amp; transport (TC)</small></div>
+  </div>
+  <div class="topright">
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab on" data-view-btn="editor">✏️ <span>Editor</span></button>
+      <button type="button" class="tab" data-view-btn="bills">📂 <span>Saved bills</span> <em id="billsCount">0</em></button>
+    </nav>
+    <button type="button" class="newpill" id="newBtn" title="Start a new bill">＋ <span>New bill</span></button>
+  </div>
 </header>
 
 <!-- ================= EDITOR ================= -->
@@ -45,9 +51,15 @@
         </div>
         <div class="row2">
           <div><label for="customer">Customer</label>
-            <select id="customer"><option value="AVVNL">AVVNL (Ajmer)</option><option value="JDVVNL">JDVVNL (Jodhpur)</option></select></div>
-          <div><label for="tn">TN number</label><input type="text" id="tn" placeholder="e.g. 2050(R)" autocomplete="off" /></div>
+            <select id="customer"><option value="AVVNL">AVVNL (Ajmer)</option><option value="JDVVNL">JDVVNL (Jodhpur)</option><option value="__custom__">Other…</option></select></div>
+          <div><label for="tn">TN number</label><input type="text" id="tn" placeholder="TN-2050(R)" autocomplete="off" /></div>
         </div>
+        <div class="row2" id="custOther" hidden>
+          <div><label for="custName">Customer name</label><input type="text" id="custName" placeholder="e.g. RVUNL" autocomplete="off" /></div>
+          <div><label for="custCity">City</label><input type="text" id="custCity" placeholder="e.g. Jaipur" autocomplete="off" /></div>
+        </div>
+        <label for="custGstin">Customer GSTIN</label>
+        <input type="text" id="custGstin" placeholder="Customer's GSTIN" autocomplete="off" />
         <label for="toText">To (billed to) — editable</label>
         <textarea id="toText" rows="4"></textarea>
         <div class="row2">
@@ -120,10 +132,10 @@
     </main>
   </div>
 
+  <div class="copy page">© Made by Lakshya Babel</div>
+
   <div class="actionbar">
-    <div id="cloudStatus" class="status"></div>
     <div class="actions">
-      <button type="button" class="btn" id="newBtn">＋ New</button>
       <button type="button" class="btn" id="saveBtn">💾 Save</button>
       <button type="button" class="btn" id="wordBtn">📄 Word</button>
       <button type="button" class="btn primary" id="printBtn">🖨 Print</button>
@@ -142,8 +154,17 @@
     <div class="chips" id="firmChips"></div>
     <div class="bills-summary" id="billsSummary"></div>
     <div id="billsList" class="bills-list"></div>
+    <div class="copy static">© Made by Lakshya Babel</div>
   </div>
 </section>
 
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modal" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <p id="modalMsg"></p>
+    <div id="modalBtns" class="modal-btns"></div>
+  </div>
+</div>
 </body>
 </html>

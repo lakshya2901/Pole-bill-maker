@@ -1,7 +1,7 @@
 import { route } from './_lib.js';
 
 const LIMIT = 200;
-const STR_FIELDS = ['firm','firmCustom','firmName','gstin','phone','invNo','date','customer','tn','toText','consType','consPlace',
+const STR_FIELDS = ['firm','firmCustom','firmName','gstin','phone','invNo','date','customer','custName','custCity','custGstin','tn','toText','consType','consPlace',
   'consText','consDate1','consDate2','qty','poleRate','spec','chart','km','from','to','tcRate','tcNo','tcDate','taxMode','layout'];
 const BOOL_FIELDS = ['incGoods','incTc','minC','tcRateManual'];
 

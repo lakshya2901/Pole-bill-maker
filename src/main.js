@@ -70,20 +70,23 @@ const CUSTOMERS = {
   AVVNL:  { city:'Ajmer',   gstin:'08AACCA8562E1ZP' },
   JDVVNL: { city:'Jodhpur', gstin:'08AAACJ8578R1ZJ' }
 };
-const toTextFor = (c, tn) => `The Sr..A.O.(CPC)\n${c},${CUSTOMERS[c].city}\nGSTIN:-${CUSTOMERS[c].gstin}\n${c}/SE(MM)TN-${tn}`;
-const consTextFor = (c, type, place) => `THE AEN (${type})\n${c} ${place}`;
 const CUSTOM = '__custom__';
-const FIELDS = ['firm','firmCustom','gstin','phone','invNo','date','customer','tn','toText','consType','consPlace','consText','consDate1','consDate2','qty','poleRate','spec','chart','km','from','to','tcRate','tcNo','tcDate','taxMode','layout'];
+const custName = st => st.customer === CUSTOM ? (st.custName || '') : st.customer;
+const custCity = st => st.customer === CUSTOM ? (st.custCity || '') : (CUSTOMERS[st.customer]?.city || '');
+const tnPart = tn => { const t = String(tn || '').trim(); return /^tn/i.test(t) ? t : 'TN-' + t; };   // "2050(R)" or "TN-2050(R)" both work
+const toTextFor = st => `The Sr..A.O.(CPC)\n${custName(st)}${custCity(st) ? ',' + custCity(st) : ''}\nGSTIN:-${st.custGstin || ''}\n${custName(st)}/SE(MM)${tnPart(st.tn)}`;
+const consTextFor = st => `THE AEN (${st.consType})\n${custName(st)} ${st.consPlace}`;
+const FIELDS = ['firm','firmCustom','gstin','phone','invNo','date','customer','custName','custCity','custGstin','tn','toText','consType','consPlace','consText','consDate1','consDate2','qty','poleRate','spec','chart','km','from','to','tcRate','tcNo','tcDate','taxMode','layout'];
 const CHECKS = ['incGoods','incTc'];
 const today = (() => { const d=new Date(); const p=n=>String(n).padStart(2,'0'); return `${p(d.getDate())}.${p(d.getMonth()+1)}.${String(d.getFullYear()).slice(2)}`; })();
 const DEFAULTS = {
   firm:'Babel Cement', firmCustom:'', gstin:'', phone:'', invNo:'', date:today,
-  customer:'AVVNL', tn:'', consType:'Rural', consPlace:'Kuchaman',
-  toText:toTextFor('AVVNL',''),
-  consText:consTextFor('AVVNL','Rural','Kuchaman'), consDate1:'', consDate2:'',
+  customer:'AVVNL', custName:'', custCity:'', custGstin:CUSTOMERS.AVVNL.gstin, tn:'', consType:'Rural', consPlace:'Kuchaman',
+  toText:'', consText:'', consDate1:'', consDate2:'',
   qty:'', poleRate:'', spec:'9 mtr 200 kg', chart:'A', km:'', from:'Delwara', to:'Kuchaman',
   tcRate:'', tcNo:'', tcDate:'', taxMode:'round', layout:'p1', incGoods:true, incTc:true
 };
+DEFAULTS.toText = toTextFor(DEFAULTS); DEFAULTS.consText = consTextFor(DEFAULTS);
 let storageWarned = false;
 function safeParse(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key) ?? 'null'); return v ?? fallback; }
@@ -298,6 +301,7 @@ function init() {
   FIELDS.forEach(id => { $(id).value = state[id]; });
   CHECKS.forEach(id => { $(id).checked = state[id]; });
   $('firmCustom').style.display = state.firm === CUSTOM ? '' : 'none';
+  $('custOther').hidden = state.customer !== CUSTOM;
   loadFirmProfile();
 
   FIELDS.forEach(id => $(id).addEventListener('input', () => {
@@ -307,8 +311,13 @@ function init() {
       loadFirmProfile();
     }
     if (id === 'firmCustom') loadFirmProfile();
-    if (id === 'customer' || id === 'tn') { state.toText = toTextFor(state.customer, state.tn); $('toText').value = state.toText; }
-    if (id === 'customer' || id === 'consType' || id === 'consPlace') { state.consText = consTextFor(state.customer, state.consType, state.consPlace); $('consText').value = state.consText; }
+    if (id === 'customer') {
+      $('custOther').hidden = state.customer !== CUSTOM;
+      if (CUSTOMERS[state.customer]) { state.custGstin = CUSTOMERS[state.customer].gstin; $('custGstin').value = state.custGstin; }
+      else if (state.customer === CUSTOM) { state.custGstin = ''; $('custGstin').value = ''; }
+    }
+    if (['customer', 'custName', 'custCity', 'custGstin', 'tn'].includes(id)) { state.toText = toTextFor(state); $('toText').value = state.toText; }
+    if (['customer', 'custName', 'consType', 'consPlace'].includes(id)) { state.consText = consTextFor(state); $('consText').value = state.consText; }
     if (id === 'gstin' || id === 'phone') profiles[firmName()] = { gstin: state.gstin, phone: state.phone };
     if (id === 'km') { minC = false; }
     if (id === 'tcRate') { tcRateManual = state.tcRate !== ''; }
@@ -319,7 +328,7 @@ function init() {
   $('mincBtn').addEventListener('click', () => { minC = !minC; if (minC) { state.km = ''; $('km').value = ''; } tcRateManual = false; render(); });
 $('printBtn').addEventListener('click', () => {
   const m = missingRequired();
-  if (m.length) { alert('Please fill: ' + m.join(', ')); return; }
+  if (m.length) { toast('Please fill: ' + m.join(', '), 'err'); return; }
   printNamed();
 });
   window.addEventListener('resize', fit);
@@ -504,8 +513,8 @@ async function buildDocxBlob() {
 
 async function downloadWord() {
   const m = missingRequired();
-  if (m.length) { alert('Please fill: ' + m.join(', ')); return false; }
-  if (!state.incGoods && !state.incTc) { alert('Tick at least one bill to include.'); return false; }
+  if (m.length) { toast('Please fill: ' + m.join(', '), 'err'); return false; }
+  if (!state.incGoods && !state.incTc) { toast('Tick at least one bill to include.', 'err'); return false; }
   const blob = await buildDocxBlob();
   const name = `${firmShort()} ${String(state.invNo || 'draft').replace(/[^\w\-. ]+/g, '').trim()}.docx`;   // e.g. "GCW 29.docx"
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -521,7 +530,24 @@ $('wordBtn').addEventListener('click', async () => {
 
 /* ================= Cloud (Neon via /api) ================= */
 let currentId = null;
-function cloudStatus(msg, cls = '') { $('cloudStatus').textContent = msg; $('cloudStatus').className = 'status ' + cls; }
+/* ---------- Toast (replaces browser alert()) ---------- */
+function toast(msg, kind = 'info', ms = 4500) {
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind; el.textContent = msg; el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+  let timer;
+  el.close = () => { clearTimeout(timer); el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+  el.onclick = el.close; $('toasts').appendChild(el);
+  timer = setTimeout(el.close, kind === 'err' || kind === 'warn' ? Math.max(ms, 6000) : ms);
+  return el;
+}
+// Every status / progress / warning message goes through here and shows as a toast.
+// A new status replaces the previous one; "…" messages (Saving…) stay until replaced.
+let statusToast = null;
+function cloudStatus(msg, cls = '') {
+  if (statusToast) { statusToast.close(); statusToast = null; }
+  if (!msg) return;
+  statusToast = toast(msg, ['ok', 'err', 'warn'].includes(cls) ? cls : 'info', /…$/.test(msg) ? 60000 : 4500);
+}
 
 async function api(path, opts = {}) {
   const ctl = new AbortController();
@@ -547,10 +573,12 @@ function snapshot() { return { ...state, minC, tcRateManual, firmName: firmName(
 function applyState(d) {
   state = Object.assign({}, DEFAULTS, d);
   if (state.firm !== CUSTOM && !FIRMS.includes(state.firm)) { state.firmCustom = state.firmCustom || state.firm || ''; state.firm = CUSTOM; }
+  if (CUSTOMERS[state.customer] && !state.custGstin) state.custGstin = CUSTOMERS[state.customer].gstin;   // bills saved before this field existed
   minC = !!d.minC; tcRateManual = !!d.tcRateManual;
   FIELDS.forEach(id => { $(id).value = state[id] ?? ''; });
   CHECKS.forEach(id => { $(id).checked = !!state[id]; });
   $('firmCustom').style.display = state.firm === CUSTOM ? '' : 'none';
+  $('custOther').hidden = state.customer !== CUSTOM;
   render();
 }
 
@@ -594,7 +622,7 @@ function renderBills() {
     `<button type="button" class="chip ${filt.firm === f ? 'on' : ''}" data-firm="${esc(f)}">${f ? esc(f) : 'All firms'}</button>`).join('');
   const q = filt.q.trim().toLowerCase();
   const rows = allBills.filter(b => (!filt.firm || b.firm === filt.firm) &&
-    (!q || [b.firm, b.invoice_no, b.invoice_date, b.data.tn, b.data.customer, b.data.consPlace, b.data.consType].join(' ').toLowerCase().includes(q)));
+    (!q || [b.firm, b.invoice_no, b.invoice_date, b.data.tn, b.data.customer, b.data.custName, b.data.consPlace, b.data.consType].join(' ').toLowerCase().includes(q)));
   let sum = 0;
   $('billsList').innerHTML = rows.map(b => {
     const d = b.data, t = totalsOf(d); sum += t.goods + t.tc;
@@ -602,7 +630,7 @@ function renderBills() {
       <div class="bc-top"><div><div class="bc-firm">${esc(b.firm || '(no firm)')}</div>
         <div class="bc-meta">${esc(b.invoice_date)} · saved ${new Date(b.updated_at).toLocaleDateString()}</div></div>
         <span class="bc-no">#${esc(b.invoice_no || '—')}</span></div>
-      <div class="bc-meta">${esc(d.customer || '')}${d.tn ? ' · TN-' + esc(d.tn) : ''} · ${esc(d.consType || '')} ${esc(d.consPlace || '')}<br>
+      <div class="bc-meta">${esc(d.customer === CUSTOM ? (d.custName || 'Other') : (d.customer || ''))}${d.tn ? ' · ' + esc(tnPart(d.tn)) : ''} · ${esc(d.consType || '')} ${esc(d.consPlace || '')}<br>
         ${t.qty} poles @ ₹${Number(d.poleRate) || 0} · ${d.minC ? 'Min C' : esc(d.km || '—') + ' km'}</div>
       <div class="bc-amts"><div>Goods bill<b>${inr(t.goods)}</b></div><div>Transport bill<b>${inr(t.tc)}</b></div></div>
       <div class="bc-total"><span>Total</span><span>${inr(t.goods + t.tc)}</span></div>
@@ -621,41 +649,41 @@ async function refreshList() {
 }
 $('billSearch').addEventListener('input', e => { filt.q = e.target.value; renderBills(); });
 $('firmChips').addEventListener('click', e => { if (e.target.dataset.firm !== undefined) { filt.firm = e.target.dataset.firm; renderBills(); } });
-$('reloadBtn').addEventListener('click', () => refreshList().catch(e => alert(e.message)));
+$('reloadBtn').addEventListener('click', () => refreshList().catch(e => toast(e.message, 'err')));
 $('billsList').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   const id = Number(t.dataset.open || t.dataset.print || t.dataset.del || t.dataset.word); if (!id) return;
   try {
     if (t.dataset.del !== undefined) {
-      if (!confirm('Delete this saved bill permanently?')) return;
+      if (!await askModal('Delete bill?', 'This saved bill will be deleted permanently.', [{ label: 'Delete', value: true, kind: 'danger' }])) return;
       await api('invoice?id=' + id, { method: 'DELETE' });
       if (id === currentId) currentId = null;
       await refreshList();
       return;
     }
     const row = allBills.find(b => b.id === id);
-    if (!row) { alert('That bill is no longer in the list — reloading the list.'); await refreshList(); return; }
+    if (!row) { toast('That bill is no longer in the list — reloading the list.', 'warn'); await refreshList(); return; }
     if (t.dataset.word !== undefined) {
       // Export without disturbing the editor: load the bill, build the file, then put the draft back.
       const prev = { ...snapshot() }, prevId = currentId;
-      $('billsSummary').textContent = 'Preparing Word file…';
+      cloudStatus('Preparing Word file…');
       let n = false;
       try { applyState(row.data); n = await downloadWord(); }
       finally { currentId = prevId; applyState(prev); renderBills(); }
-      $('billsSummary').textContent = n ? 'Downloaded ' + n : '';
+      cloudStatus(n ? 'Downloaded ' + n : '', 'ok');
       return;
     }
     const draftDirty = id !== currentId && (state.invNo.trim() || cleanQty(state.qty) || state.poleRate !== '');
-    if (draftDirty && !confirm('This replaces the bill currently in the editor (unsaved changes will be lost). Continue?')) return;
+    if (draftDirty && !await askModal('Replace current bill?', 'This replaces the bill currently in the editor. Unsaved changes will be lost.', [{ label: 'Replace', value: true, kind: 'primary' }])) return;
     applyState(row.data); currentId = id;
     setView('editor');
     if (t.dataset.print !== undefined) {
       setTab('preview');
       const m = missingRequired();
-      if (m.length) { alert('Please fill: ' + m.join(', ')); return; }
+      if (m.length) { toast('Please fill: ' + m.join(', '), 'err'); return; }
       setTimeout(() => printNamed(), 400);
     } else { setTab('form'); cloudStatus('Opened bill #' + (state.invNo || '—'), 'ok'); }
-  } catch (err) { alert(err.message); }
+  } catch (err) { toast(err.message, 'err'); }
 });
 
 /* ---------- Firm profiles (phone/GSTIN for custom firms) ---------- */
@@ -675,6 +703,27 @@ function pushProfile() {
 $('gstin').addEventListener('input', pushProfile);
 $('phone').addEventListener('input', pushProfile);
 
+
+/* ---------- Confirm modal (replaces browser confirm()) ---------- */
+// choices: [{ label, value, kind }]; the last-closed way (Esc / backdrop / Cancel) resolves to null.
+function askModal(title, message, choices) {
+  return new Promise(resolve => {
+    const box = $('modal'), btns = $('modalBtns'), prevFocus = document.activeElement;
+    $('modalTitle').textContent = title; $('modalMsg').textContent = message;
+    btns.innerHTML = '';
+    const done = v => { box.hidden = true; document.removeEventListener('keydown', onKey); box.onclick = null; prevFocus?.focus?.(); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') done(null); };
+    [{ label: 'Cancel', value: null }, ...choices].forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn' + (c.kind ? ' ' + c.kind : ''); b.textContent = c.label;
+      b.onclick = () => done(c.value); btns.appendChild(b);
+    });
+    box.onclick = e => { if (e.target === box) done(null); };
+    document.addEventListener('keydown', onKey);
+    box.hidden = false; btns.lastElementChild.focus();
+  });
+}
+
 /* ---------- Save / New ---------- */
 $('saveBtn').addEventListener('click', async () => {
   const miss = missingRequired();
@@ -682,14 +731,19 @@ $('saveBtn').addEventListener('click', async () => {
   try {
     // A bill that is already saved: never overwrite it silently — ask whether to update it or keep it and add a new one.
     let target = currentId;
-    if (target != null && !confirm(`This bill is already saved (#${state.invNo || '—'}).\n\nOK  = update the saved bill with these changes\nCancel = keep the old bill and save this as a NEW bill`)) target = null;
+    if (target != null) {
+      const choice = await askModal('Bill already saved', `Bill #${state.invNo || '—'} is already saved. What do you want to do?\n\n• Update — overwrite the saved bill with these changes\n• Save as new — keep the old bill and add this as another`,
+        [{ label: 'Update saved bill', value: 'update' }, { label: 'Save as new', value: 'new', kind: 'primary' }]);
+      if (!choice) return;
+      if (choice === 'new') target = null;
+    }
     cloudStatus('Saving…');
     const { id } = await api('invoices', { method: 'POST', body: { id: target, data: snapshot() } });
     if (!Number.isInteger(id)) throw new Error('Server did not confirm the save — please try again');
     currentId = id;
-    cloudStatus('Saved ✓ bill #' + (state.invNo || '—') + ' — see “Saved bills”', 'ok');
-    refreshList().catch(e => { console.warn(e); cloudStatus('Saved ✓ (but could not refresh the list: ' + e.message + ')', 'ok'); });
-  } catch (e) { cloudStatus(e.message, 'err'); }
+    cloudStatus('Bill #' + (state.invNo || '—') + ' saved ✓', 'ok');
+    refreshList().catch(e => { console.warn(e); toast('Saved, but could not refresh the list: ' + e.message, 'warn'); });
+  } catch (e) { cloudStatus(e.message, /already exists/.test(e.message) ? 'warn' : 'err'); }
 });
 $('newBtn').addEventListener('click', () => {
   currentId = null;
