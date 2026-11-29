@@ -220,8 +220,8 @@ function billHTML(kind) {
       </tbody>
     </table>
     <div class="sig">
-      <div class="eoe">E.&amp;O.E</div>
       <div class="for"><div>FOR :-${esc(firm).toUpperCase()}</div><div>PROPRIETOR</div></div>
+      <div class="eoe">E.&amp;O.E</div>
     </div>
   </div>`;
 }
@@ -342,10 +342,11 @@ async function buildDocxBlob() {
   const NOB = { top: NONE, bottom: NONE, left: NONE, right: NONE };
   const dxa = n => ({ size: Math.round(n), type: WidthType.DXA });
 
-  const R = (text, pt, o = {}) => new TextRun({ text, font: FONT, size: Math.max(2, Math.round(pt * 2)), bold: !!o.b, underline: o.u ? {} : undefined, characterSpacing: o.cs });
+  const R = (text, pt, o = {}) => new TextRun({ text, font: FONT, size: Math.max(2, Math.round(pt * 2)), font: o.font || FONT, bold: !!o.b, underline: o.u ? {} : undefined, characterSpacing: o.cs });
+  let LH = 1.3;
   const P = (runs, pt, o = {}) => new Paragraph({
     children: runs, alignment: o.align, indent: o.indent, tabStops: o.tabs, pageBreakBefore: !!o.pb, border: o.border,
-    spacing: { before: Math.round(o.before || 0), after: 0, line: Math.round((o.lh || 1.3) * pt * 20), lineRule: LineRuleType.EXACT }
+    spacing: { before: Math.round(o.before || 0), after: 0, line: Math.round((o.lh || LH) * pt * 20), lineRule: LineRuleType.EXACT }
   });
   const tiny = o => P([R('', 1)], 1, { lh: 1, ...o });
   const C = (children, width, o = {}) => new TableCell({
@@ -358,7 +359,8 @@ async function buildDocxBlob() {
     alignment: o.align, borders: { ...NOB, insideHorizontal: NONE, insideVertical: NONE }
   });
 
-  function bill(kind, pt, W, fillEm, pb) {
+  function bill(kind, pt, W, fillEm, pb, exact = false) {
+    const X = exact ? { a: 1, b: 1, c: 1, firm: 2, lh: 1.15, cols: [4.6, 7.8, 2.2] } : { a: .82, b: .88, c: .9, firm: 2.1, lh: 1.3, cols: [4.7, 6.2, 2.4] };
     const isTc = kind === 'tc';
     const { qty, ratePaise } = billInputs(kind);
     const firm = firmName();
@@ -368,21 +370,22 @@ async function buildDocxBlob() {
     const consDate = isTc ? state.consDate2 : state.consDate1;
     const qtyWords = `${qty}( ${words(qty)}${isTc ? '' : ' '}) Nos. of P.C.C. Poles Of ${state.spec}`;
     const out = [];
+    LH = X.lh;
 
     // top line: GSTIN | INVOICE | ORIGINAL/DUPLICATE | phone  (space-between ≈ tab stops at 35% / 57% / right)
-    const f1 = pt * 0.82;
+    const f1 = pt * X.a;
     out.push(P([R(`GSTIN:-${state.gstin}`, f1), new TextRun({ children: [new Tab()], font: FONT, size: Math.round(f1 * 2) }),
       R('INVOICE', f1, { b: true, u: true }), new TextRun({ children: [new Tab()], font: FONT, size: Math.round(f1 * 2) }),
       R('ORIGINAL/DUPLICATE', f1), new TextRun({ children: [new Tab()], font: FONT, size: Math.round(f1 * 2) }),
-      R(`☎${state.phone}`, f1)], f1, {
+      R('(', exact ? 14 : f1, { font: 'Wingdings' }), R(state.phone, f1)], f1, {
       pb, tabs: [{ type: TabStopType.LEFT, position: Math.round(W * 0.35) }, { type: TabStopType.LEFT, position: Math.round(W * 0.57) }, { type: TabStopType.RIGHT, position: W }] }));
     // firm name
-    out.push(P([R(firm.toUpperCase(), pt * 2.1, { b: true, cs: Math.round(0.02 * pt * 2.1 * 20) })], pt * 2.1, { align: AlignmentType.CENTER, lh: 1.15, before: 0.25 * pt * 2.1 * 20 }));
+    out.push(P([R(firm.toUpperCase(), pt * X.firm, { font: 'Algerian', cs: Math.round(0.02 * pt * X.firm * 20) })], pt * X.firm, { align: AlignmentType.CENTER, lh: 1.15, before: 0.25 * pt * X.firm * 20 }));
     [ 'Mfgrs. Of –All Types P.C.C. Poles', `${isTc ? 'TC ' : ''}Invoice No/Challan .${invNo}`, `Dated:- ${date}` ]
       .forEach(t => out.push(P([R(t, f1)], f1, { align: AlignmentType.CENTER })));
 
     // To / Consigned (bottom-aligned, consigned block is 26% wide)
-    const f2 = pt * 0.88, hb = 0.5 * f2 * 20;
+    const f2 = pt * X.b, hb = 0.5 * f2 * 20;
     const toLines = ['To,', ...String(state.toText).split('\n')];
     const consLines = String(state.consText).split('\n');
     const last = consLines.pop() ?? '';
@@ -398,8 +401,8 @@ async function buildDocxBlob() {
     ] })], [hw1, hw2], W));
 
     // items table
-    const tf = pt * 0.9, em = tf * 20;
-    const wS = 4.7 * em, wR = 6.2 * em, wP = 2.4 * em, wD = W - wS - wR - wP;
+    const tf = pt * X.c, em = tf * 20;
+    const wS = X.cols[0] * em, wR = X.cols[1] * em, wP = X.cols[2] * em, wD = W - wS - wR - wP;
     const mx = 0.35 * em, my = 0.12 * em;
     const cellP = (txt, o = {}) => P(txt === '' ? [R('', 2)] : [R(txt, tf, o)], txt === '' ? 2 : tf, { align: o.align, indent: o.indent, before: o.before });
     const body = { top: NONE, bottom: NONE, left: LINE, right: LINE };
@@ -448,12 +451,10 @@ async function buildDocxBlob() {
     out.push(tiny({ before: 0.6 * pt * 20 }));
 
     // signature
-    const sw1 = W * 0.70, sw2 = W - sw1;
-    out.push(T([new TableRow({ children: [
-      C([P([R('E.&O.E', f2)], f2, { before: 3 * f2 * 20, indent: { left: Math.round(5.3 * pt * 20) } })], sw1),
-      C([P([R(`FOR :-${firm.toUpperCase()}`, f2)], f2, { align: AlignmentType.CENTER }),
-         P([R('PROPRIETOR', f2)], f2, { align: AlignmentType.CENTER, before: 1.4 * f2 * 20 })], sw2)
-    ] })], [sw1, sw2], W));
+    const rIn = Math.round(3 * f2 * 20);
+    out.push(P([R(`FOR :-${firm.toUpperCase()}`, f2)], f2, { align: AlignmentType.RIGHT, indent: { right: rIn } }));
+    out.push(P([R('PROPRIETOR', f2)], f2, { align: AlignmentType.RIGHT, indent: { right: rIn }, before: 1.4 * f2 * 20 }));
+    out.push(P([R('E.&O.E', f2)], f2, { align: AlignmentType.CENTER, before: 3.5 * f2 * 20 }));
     return out;
   }
 
@@ -461,12 +462,12 @@ async function buildDocxBlob() {
   if (state.incGoods) kinds.push('goods');
   if (state.incTc) kinds.push('tc');
   const L = state.layout, land = L === 'l2';
-  const margin = 567;                                         // 10 mm, same as the sheet padding
-  const contentW = (land ? 16838 : 11906) - 2 * margin;
+  const margin = 567, marginX = L === 'p1' ? 325 : margin;                                         // 10 mm, same as the sheet padding
+  const contentW = (land ? 16838 : 11906) - 2 * marginX;
   const children = [];
   if (L === 'p1') {
-    const W = Math.min(Math.round(49 * 11 * 20), contentW);
-    kinds.forEach((k, i) => children.push(...bill(k, 11, W, 18, i > 0)));
+    const W = Math.round(46.9 * 12 * 20);                     // 12 pt, same as the sheet
+    kinds.forEach((k, i) => children.push(...bill(k, 12, W, 17, i > 0, true)));
   } else {
     for (let i = 0; i < kinds.length; i += 2) {
       const pair = kinds.slice(i, i + 2), pageBreak = i > 0;
@@ -496,7 +497,7 @@ async function buildDocxBlob() {
     styles: { default: { document: { run: { font: FONT } } } },
     sections: [{ properties: { page: {
       size: { width: 11906, height: 16838, orientation: land ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
-      margin: { top: margin, right: margin, bottom: margin, left: margin, header: 0, footer: 0 } } }, children }]
+      margin: { top: margin, right: marginX, bottom: margin, left: marginX, header: 0, footer: 0 } } }, children }]
   });
   return Packer.toBlob(doc);
 }
