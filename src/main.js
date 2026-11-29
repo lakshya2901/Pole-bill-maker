@@ -680,8 +680,11 @@ $('saveBtn').addEventListener('click', async () => {
   const miss = missingRequired();
   if (miss.length) { cloudStatus('Required: ' + miss.join(', '), 'err'); setTab('form'); return; }
   try {
+    // A bill that is already saved: never overwrite it silently — ask whether to update it or keep it and add a new one.
+    let target = currentId;
+    if (target != null && !confirm(`This bill is already saved (#${state.invNo || '—'}).\n\nOK  = update the saved bill with these changes\nCancel = keep the old bill and save this as a NEW bill`)) target = null;
     cloudStatus('Saving…');
-    const { id } = await api('invoices', { method: 'POST', body: { id: currentId, data: snapshot() } });
+    const { id } = await api('invoices', { method: 'POST', body: { id: target, data: snapshot() } });
     if (!Number.isInteger(id)) throw new Error('Server did not confirm the save — please try again');
     currentId = id;
     cloudStatus('Saved ✓ bill #' + (state.invNo || '—') + ' — see “Saved bills”', 'ok');
