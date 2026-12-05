@@ -355,7 +355,7 @@ init();
 async function buildDocxBlob() {
   const D = await import('docx');
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, AlignmentType,
-          VerticalAlign, TabStopType, LineRuleType, PageOrientation, TableLayoutType, HeightRule, Tab } = D;
+          VerticalAlign, PageBreak, TabStopType, LineRuleType, PageOrientation, TableLayoutType, HeightRule, Tab } = D;
   const FONT = 'Times New Roman';
   const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   const LINE = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
@@ -379,7 +379,7 @@ async function buildDocxBlob() {
     alignment: o.align, borders: { ...NOB, insideHorizontal: NONE, insideVertical: NONE }
   });
 
-  function bill(kind, pt, W, fillEm, pb, exact = false) {
+  function bill(kind, pt, W, fillEm, pbAfter, exact = false) {
     const X = exact ? { a: 1, b: 1, c: 1, firm: 2, lh: 1.15, cols: [4.6, 7.8, 2.2] } : { a: .82, b: .88, c: .9, firm: 2.1, lh: 1.3, cols: [4.7, 6.2, 2.4] };
     const isTc = kind === 'tc';
     const { qty, ratePaise } = billInputs(kind);
@@ -398,7 +398,7 @@ async function buildDocxBlob() {
       R('INVOICE', f1, { b: true, u: true }), new TextRun({ children: [new Tab()], font: FONT, size: Math.round(f1 * 2) }),
       R('ORIGINAL/DUPLICATE', f1), new TextRun({ children: [new Tab()], font: FONT, size: Math.round(f1 * 2) }),
       R('(', exact ? 14 : f1, { font: 'Wingdings' }), R(state.phone, f1)], f1, {
-      pb, tabs: [{ type: TabStopType.LEFT, position: Math.round(W * 0.35) }, { type: TabStopType.LEFT, position: Math.round(W * 0.57) }, { type: TabStopType.RIGHT, position: W }] }));
+      tabs: [{ type: TabStopType.LEFT, position: Math.round(W * 0.35) }, { type: TabStopType.LEFT, position: Math.round(W * 0.57) }, { type: TabStopType.RIGHT, position: W }] }));
     // firm name
     out.push(P([R(firm.toUpperCase(), pt * X.firm, { font: 'Algerian', cs: Math.round(0.02 * pt * X.firm * 20) })], pt * X.firm, { align: AlignmentType.CENTER, lh: 1.15, before: 0.25 * pt * X.firm * 20 }));
     [ 'Mfgrs. Of –All Types P.C.C. Poles', `${isTc ? 'TC ' : ''}Invoice No/Challan .${invNo}`, `Dated:- ${date}` ]
@@ -474,7 +474,7 @@ async function buildDocxBlob() {
     const rIn = Math.round(3 * f2 * 20);
     out.push(P([R(`FOR :-${firm.toUpperCase()}`, f2)], f2, { align: AlignmentType.RIGHT, indent: { right: rIn } }));
     out.push(P([R('PROPRIETOR', f2)], f2, { align: AlignmentType.RIGHT, indent: { right: rIn }, before: 1.4 * f2 * 20 }));
-    out.push(P([R('E.&O.E', f2)], f2, { align: AlignmentType.CENTER, before: 3.5 * f2 * 20 }));
+    out.push(P(pbAfter ? [R('E.&O.E', f2), new PageBreak()] : [R('E.&O.E', f2)], f2, { align: AlignmentType.CENTER, before: 3.5 * f2 * 20 }));
     return out;
   }
 
@@ -489,10 +489,12 @@ async function buildDocxBlob() {
   const children = [];
   if (L === 'p1') {
     const W = Math.round(46.9 * 12 * 20);                     // 12 pt, same as the sheet
-    kinds.forEach((k, i) => children.push(...bill(k, 12, W, 17, i > 0, true)));
+    // fill height is 3em shorter than the print sheet: leaves ~2 lines of slack so a line added before the
+    // next bill (after pasting into an existing .docx) doesn't spill over and leave a blank page
+    kinds.forEach((k, i) => children.push(...bill(k, 12, W, 14, i < kinds.length - 1, true)));
   } else {
     for (let i = 0; i < kinds.length; i += 2) {
-      const pair = kinds.slice(i, i + 2), pageBreak = i > 0;
+      const pair = kinds.slice(i, i + 2), pageBreak = i + 2 < kinds.length;
       if (land) {
         const cw = Math.floor((contentW - 340) / 2);
         if (pageBreak) children.push(tiny({ pb: true }));
@@ -504,11 +506,11 @@ async function buildDocxBlob() {
         children.push(T([new TableRow({ children: cells })], pair.length > 1 ? [cw, 340, cw] : [cw], pair.length > 1 ? contentW : cw));
       } else {
         const W = Math.round(49 * 8.6 * 20);
-        children.push(...bill(pair[0], 8.6, W, 3.5, pageBreak));
+        children.push(...bill(pair[0], 8.6, W, 3.5, !pair[1] && pageBreak));
         if (pair[1]) {
           children.push(P([R('', 2)], 2, { before: 1.6 * 56.7, border: { bottom: { style: BorderStyle.DASHED, size: 4, color: '999999', space: 1 } } }));
           children.push(tiny({ before: 3 * 56.7 }));
-          children.push(...bill(pair[1], 8.6, W, 3.5, false));
+          children.push(...bill(pair[1], 8.6, W, 3.5, pageBreak));
         }
       }
     }
