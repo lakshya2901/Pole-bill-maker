@@ -121,7 +121,7 @@ input.invalid { border-color:var(--err); background:#fef2f2; }
   #sheets { transform-origin: top left; }
   .sheet { background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.18); margin:0 auto 18px; padding:10mm; overflow:hidden; display:flex; gap:6mm; page-break-after:always; break-after:page; }
   .sheet.p1 { width:210mm; height:297mm; justify-content:center; align-items:flex-start; }
-  .sheet.p1 { padding:10mm 5.7mm; }
+  .sheet.p1 { padding:23mm 5.7mm 10mm; }   /* extra top margin: printers clip the first ~10 mm */
   /* Single bill per A4 = the original document: Times New Roman 12 pt throughout, single (1.15) line spacing,
      table 7.82in wide (col widths measured from the original). Firm name is the display line. */
   .sheet.p1 .bill { font-size:12pt; width:46.9em; line-height:1.15; }
@@ -131,11 +131,11 @@ input.invalid { border-color:var(--err); background:#fef2f2; }
   .sheet.p1 .bill col:nth-child(1) { width:4.6em !important; }
   .sheet.p1 .bill col:nth-child(3) { width:7.8em !important; }
   .sheet.p1 .bill col:nth-child(4) { width:2.2em !important; }
-  .sheet.l2 { width:297mm; height:210mm; align-items:flex-start; }
+  .sheet.l2 { width:297mm; height:210mm; align-items:flex-start; padding-top:15mm; }
   .sheet.l2 .cell { flex:1; display:flex; justify-content:center; }
   .sheet.l2 .bill { font-size:7.9pt; }
-  .sheet.p2 { width:210mm; height:297mm; flex-direction:column; gap:4mm; }
-  .sheet.p2 .cell { height:134mm; display:flex; justify-content:center; align-items:flex-start; }
+  .sheet.p2 { width:210mm; height:297mm; flex-direction:column; gap:4mm; padding-top:16mm; }
+  .sheet.p2 .cell { height:131mm; display:flex; justify-content:center; align-items:flex-start; }
   .sheet.p2 .bill { font-size:8.6pt; }
   .sheet.p2 .cell + .cell { border-top:1px dashed #999; padding-top:3mm; }
 
@@ -169,8 +169,8 @@ input.invalid { border-color:var(--err); background:#fef2f2; }
   .bill .sig .for { text-align:right; }
   .bill .sig .for div+div { margin-top:1.4em; }
   .bill .sig .eoe { text-align:center; margin-top:3.5em; }
-  .sheet.p2 .bill { --fill:5em; }
-  .sheet.l2 .bill, .sheet.p1 .bill { --fill:12em; }
+  .sheet.p2 .bill { --fill:3.5em; }
+  .sheet.l2 .bill, .sheet.p1 .bill { --fill:10em; }
   .sheet.p1 .bill { --fill:17em; }
 
 

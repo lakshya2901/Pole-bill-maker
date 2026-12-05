@@ -262,8 +262,19 @@ function render() {
   $('sheetInfo').textContent = `${bills.length} bill(s) • ${sheets.length} A4 sheet(s)`;
 
   $('pageStyle').textContent = `@page { size: A4 ${layout === 'l2' ? 'landscape' : 'portrait'}; margin: 0; }`;
+  equalizeTables();
   fit();
   save();
+}
+// Side-by-side bills (landscape): the TC bill has a longer description, so its table ended lower.
+// Grow the blank bottom row of the shorter table so both boxes are the same height.
+function equalizeTables() {
+  document.querySelectorAll('.sheet.l2').forEach(sh => {
+    const tabs = [...sh.querySelectorAll('table.items')];
+    if (tabs.length < 2) return;
+    const max = Math.max(...tabs.map(t => t.offsetHeight));
+    tabs.forEach(t => { const td = t.querySelector('.fill td'); if (td && t.offsetHeight < max) td.style.height = (td.offsetHeight + max - t.offsetHeight) + 'px'; });
+  });
 }
 function fit() {
   const el = $('sheets');
@@ -471,7 +482,9 @@ async function buildDocxBlob() {
   if (state.incGoods) kinds.push('goods');
   if (state.incTc) kinds.push('tc');
   const L = state.layout, land = L === 'l2';
-  const margin = 567, marginX = L === 'p1' ? 325 : margin;                                         // 10 mm, same as the sheet padding
+  const margin = 567, marginX = L === 'p1' ? 325 : margin;
+  const marginTop = L === 'p1' ? 1304 : L === 'l2' ? 850 : 907;   // 23 / 15 / 16 mm — same extra top margin as the printed sheet
+                                          // 10 mm, same as the sheet padding
   const contentW = (land ? 16838 : 11906) - 2 * marginX;
   const children = [];
   if (L === 'p1') {
@@ -486,16 +499,16 @@ async function buildDocxBlob() {
         const cells = [];
         pair.forEach((k, j) => {
           if (j) cells.push(C([tiny()], 340));
-          cells.push(C([...bill(k, 7.9, cw, 12, false), tiny()], cw));
+          cells.push(C([...bill(k, 7.9, cw, k === 'goods' && pair[1] === 'tc' ? 11.4 : 10, false), tiny()], cw));
         });
         children.push(T([new TableRow({ children: cells })], pair.length > 1 ? [cw, 340, cw] : [cw], pair.length > 1 ? contentW : cw));
       } else {
         const W = Math.round(49 * 8.6 * 20);
-        children.push(...bill(pair[0], 8.6, W, 5, pageBreak));
+        children.push(...bill(pair[0], 8.6, W, 3.5, pageBreak));
         if (pair[1]) {
           children.push(P([R('', 2)], 2, { before: 1.6 * 56.7, border: { bottom: { style: BorderStyle.DASHED, size: 4, color: '999999', space: 1 } } }));
           children.push(tiny({ before: 3 * 56.7 }));
-          children.push(...bill(pair[1], 8.6, W, 5, false));
+          children.push(...bill(pair[1], 8.6, W, 3.5, false));
         }
       }
     }
@@ -506,7 +519,7 @@ async function buildDocxBlob() {
     styles: { default: { document: { run: { font: FONT } } } },
     sections: [{ properties: { page: {
       size: { width: 11906, height: 16838, orientation: land ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
-      margin: { top: margin, right: marginX, bottom: margin, left: marginX, header: 0, footer: 0 } } }, children }]
+      margin: { top: marginTop, right: marginX, bottom: margin, left: marginX, header: 0, footer: 0 } } }, children }]
   });
   return Packer.toBlob(doc);
 }
